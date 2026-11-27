@@ -5731,7 +5731,8 @@ button.bg-light:focus {
 }
 
 .bg-dark {
-  background-color: #3D464D !important;
+    /*background-color: #3D464D !important;*/
+    background: linear-gradient(#38434c, 50%, #4c2929c7);
 }
 
 a.bg-dark:hover, a.bg-dark:focus,

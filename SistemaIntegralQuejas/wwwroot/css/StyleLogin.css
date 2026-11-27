@@ -55,21 +55,21 @@
     display: table;
     clear: both;
   }
-  
-  .bg-illustration {
+
+.bg-illustration {
     position: relative;
     height: 100vh;
     width: 1194px;
-    background-color: lightgray;
+    /* background-color: lightgray;*/
+    background: linear-gradient(#01192b, 91%, #4becbf);
     float: left;
     -webkit-animation: bgslide 2.3s forwards;
-            animation: bgslide 2.3s forwards;
-    vertical-align:middle;
-            text-align: center;
-            display: flex;
-            align-items: center;
-           
-  }
+    animation: bgslide 2.3s forwards;
+    vertical-align: middle;
+    text-align: center;
+    display: flex;
+    align-items: center;
+}
   .bg-illustration img {
     width: 40%;
     -webkit-user-select: none;
