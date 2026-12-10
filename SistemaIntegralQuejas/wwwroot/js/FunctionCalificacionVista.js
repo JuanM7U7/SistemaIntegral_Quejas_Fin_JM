@@ -5451,6 +5451,20 @@ function Concluirexpediente(fechaturno, fechacalif) {
                     timer: 5000
                 });
             } else {
+                var fechaFueraMes = Causasc.some(function (item) {
+                    return !window.esFechaMesActualConclusion(item.fechacon);
+                });
+
+                if (fechaFueraMes) {
+                    Swal.fire({
+                        position: 'center',
+                        icon: 'error',
+                        title: 'Fecha de conclusión inválida',
+                        text: 'Solo se permiten fechas del mes y año en curso.',
+                        showConfirmButton: true
+                    });
+                    return;
+                }
                 // 4. Si todo es correcto, guardamos la conclusión del expediente
                 $.ajax({
                     type: "POST",
@@ -5474,6 +5488,97 @@ function Concluirexpediente(fechaturno, fechacalif) {
         }
     });
 }
+
+(function () {
+    function obtenerRangoMesActual() {
+        var hoy = new Date();
+        var y = hoy.getFullYear();
+        var m = hoy.getMonth();
+        var primerDia = new Date(y, m, 1);
+        var ultimoDia = new Date(y, m + 1, 0);
+        var pad = function (n) { return String(n).padStart(2, '0'); };
+
+        return {
+            anio: y,
+            mes: m,
+            min: primerDia.getFullYear() + '-' + pad(primerDia.getMonth() + 1) + '-' + pad(primerDia.getDate()),
+            max: ultimoDia.getFullYear() + '-' + pad(ultimoDia.getMonth() + 1) + '-' + pad(ultimoDia.getDate())
+        };
+    }
+
+    function esFechaMesActual(valor) {
+        if (!valor) return false;
+        var partes = valor.trim().split('-'); // YYYY-MM-DD
+        if (partes.length !== 3) return false;
+
+        var y = parseInt(partes[0], 10);
+        var m = parseInt(partes[1], 10) - 1;
+        var d = parseInt(partes[2], 10);
+        if (isNaN(y) || isNaN(m) || isNaN(d)) return false;
+
+        var hoy = new Date();
+        return y === hoy.getFullYear() && m === hoy.getMonth();
+    }
+
+    function aplicarRango(el) {
+        if (!el || el.disabled) return;
+        var rango = obtenerRangoMesActual();
+        if (el.getAttribute('min') !== rango.min) el.setAttribute('min', rango.min);
+        if (el.getAttribute('max') !== rango.max) el.setAttribute('max', rango.max);
+    }
+
+    // Bloquea teclear o pegar fechas a mano
+    $(document).on('keydown paste', 'input[id^="fechaCausa"]', function (e) {
+        if (!this.disabled) e.preventDefault();
+    });
+
+    // Asegura min/max al interactuar y limpia si quedó fuera del mes/año actual
+    $(document).on('focus click mousedown input change blur', 'input[id^="fechaCausa"]', function () {
+        if (this.disabled) return;
+        aplicarRango(this);
+
+        if (this.value && !esFechaMesActual(this.value)) {
+            this.value = '';
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    position: 'center',
+                    icon: 'error',
+                    title: 'Mes no permitido',
+                    text: 'Solo se permiten fechas del mes y año en curso.',
+                    showConfirmButton: true
+                });
+            }
+        }
+    });
+
+    // Si otro script modifica min/max o inserta filas nuevas, lo corrige al instante
+    var observer = new MutationObserver(function (mutations) {
+        mutations.forEach(function (mut) {
+            if (mut.type === 'attributes' && mut.target.matches && mut.target.matches('input[id^="fechaCausa"]')) {
+                aplicarRango(mut.target);
+            } else if (mut.addedNodes) {
+                mut.addedNodes.forEach(function (node) {
+                    if (node.nodeType !== 1) return;
+                    if (node.matches && node.matches('input[id^="fechaCausa"]')) {
+                        aplicarRango(node);
+                    } else if (node.querySelectorAll) {
+                        node.querySelectorAll('input[id^="fechaCausa"]').forEach(aplicarRango);
+                    }
+                });
+            }
+        });
+    });
+
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['min', 'max']
+    });
+
+    // Expone helper por si quieres validarlo también dentro de Concluirexpediente
+    window.esFechaMesActualConclusion = esFechaMesActual;
+})();
 
 function RecuperaDaAutHec(id, version, callback) {
     $.ajax({
@@ -5809,9 +5914,70 @@ function LlenarTabConclu(tablaAutRe_HecVioT, tipo, id, fechaturno, fechacalif) {
                     // ====================================================================================
 
                 });
+
+                // Aplica min/max del mes actual y bloquea escritura manual en campos editables
+                if (tipo === 'E') {
+                    aplicarRestriccionMesActual(tablaAutRe_HecVioT);
+                }
             },
             order: [1, 'desc'],
             bDestroy: true
+        });
+    });
+}
+
+function fechaEsDelMesActual(valorFecha) {
+    if (!valorFecha) return false;
+
+    var partes = valorFecha.trim().split('-'); // Esperado: YYYY-MM-DD
+    if (partes.length !== 3) return false;
+
+    var anioInput = parseInt(partes[0], 10);
+    var mesInput = parseInt(partes[1], 10) - 1; // 0 = enero ... 11 = diciembre
+    var diaInput = parseInt(partes[2], 10);
+
+    if (isNaN(anioInput) || isNaN(mesInput) || isNaN(diaInput)) return false;
+
+    var hoy = new Date();
+    return anioInput === hoy.getFullYear() && mesInput === hoy.getMonth();
+}
+
+function aplicarRestriccionMesActual(selectorScope) {
+    var hoy = new Date();
+    var y = hoy.getFullYear();
+    var m = hoy.getMonth();
+
+    var primerDia = new Date(y, m, 1);
+    var ultimoDia = new Date(y, m + 1, 0);
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+
+    var minStr = primerDia.getFullYear() + '-' + pad(primerDia.getMonth() + 1) + '-' + pad(primerDia.getDate());
+    var maxStr = ultimoDia.getFullYear() + '-' + pad(ultimoDia.getMonth() + 1) + '-' + pad(ultimoDia.getDate());
+
+    var scope = selectorScope ? $(selectorScope) : $(document);
+
+    scope.find('input[id^="fechaCausa"]').each(function () {
+        if ($(this).prop('disabled')) return;
+
+        $(this).attr('min', minStr);
+        $(this).attr('max', maxStr);
+
+        $(this).off('keydown.soloMes paste.soloMes').on('keydown.soloMes paste.soloMes', function (e) {
+            e.preventDefault();
+        });
+
+        $(this).off('input.soloMes change.soloMes blur.soloMes').on('input.soloMes change.soloMes blur.soloMes', function () {
+            var val = $(this).val();
+            if (val && !fechaEsDelMesActual(val)) {
+                $(this).val('');
+                Swal.fire({
+                    position: 'center',
+                    icon: 'error',
+                    title: 'Mes no permitido',
+                    text: 'Solo se permite seleccionar fechas del mes en curso.',
+                    showConfirmButton: true
+                });
+            }
         });
     });
 }

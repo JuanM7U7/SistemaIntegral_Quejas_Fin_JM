@@ -3590,203 +3590,202 @@ namespace SistemaIntegralQuejas.Controllers
         }
         public ActionResult BuscardorFormatos(IFormCollection form)
         {
-            string idqueja = form["txt_idqueja"].ToString();
-            string curp = form["txt_idpet"].ToString();
-            string nom_peticionario = form["txt_nombrepet"].ToString();
-            string ap_peticionario = form["txt_appet"].ToString();
-            string am_peticionario = form["txt_ampet"].ToString();
-            string via_interposicion = form["txt_via"].ToString();
-            string estatus_queja = form["txt_EstQueja"].ToString();
-            string fecha_reg = form["txt_fecha"].ToString();
-            string rolabogado = form["txt_abogado"].ToString();
-            string rolabogadodesc = form["txt_abogado_rol"].ToString();
-            string estatusFormatos = "";
+            int.TryParse(form["txt_idqueja"].ToString(), out int idqueja);
+            string curp = form["txt_idpet"].ToString().Trim();
+            string nom_peticionario = form["txt_nombrepet"].ToString().Trim();
+            string ap_peticionario = form["txt_appet"].ToString().Trim();
+            string am_peticionario = form["txt_ampet"].ToString().Trim();
+            string via_interposicion = form["txt_via"].ToString().Trim();
+            string estatus_queja = form["txt_EstQueja"].ToString().Trim();
+            string fecha_reg = form["txt_fecha"].ToString().Trim();
+            string rolabogado = form["txt_abogado"].ToString().Trim();
+            string rolabogadodesc = form["txt_abogado_rol"].ToString().Trim();
 
-            List<TablaBusquedaFormatos> listformatos = new List<TablaBusquedaFormatos>();
-            List<TblActac> arreglo_actac = new List<TblActac>();
-            string query = "";
-            if (rolabogadodesc == "VA_DQOT")
+            int? idAbogadoParam = null;
+            if (rolabogadodesc == "VA_DQOT" && int.TryParse(rolabogado, out int idAb))
             {
-                query = "exec Sp_Select_Formatos_Queja_VADQOT '" + nom_peticionario + "' ,'" + ap_peticionario + "' ,'" + am_peticionario + "', '" + curp + "', '" + idqueja + "','" + via_interposicion + "','" + estatus_queja + "','" + fecha_reg + "'," + rolabogado + "";
-            }
-            else
-            {
-                query = "exec Sp_Select_Formatos_Queja '" + nom_peticionario + "' ,'" + ap_peticionario + "' ,'" + am_peticionario + "', '" + curp + "', '" + idqueja + "','" + via_interposicion + "','" + estatus_queja + "','" + fecha_reg + "'";
+                idAbogadoParam = idAb;
             }
 
-            String query_petiexp = "";
-            String query_actasc = "";
-            String query_turnoexp = "";
-            String query_escritosi = "";
-
-            // 1. Traemos los 1,326 registros principales de golpe
-            var data = GetDatosGeneral(query);
-
-            // 🚀 OPTIMIZACIÓN ULTRA: Traer catálogos o subconsultas globales si es carga inicial 
-            // (Esto evita que tu servidor muera haciendo 10,000 viajes a la BD)
-
-            foreach (DataRow row in data.Rows)
+            // 1. UN SOLO VIAJE A SQL SERVER
+            DataSet ds = new DataSet();
+            using (SqlConnection conn = new SqlConnection(conexionsql.ConnectionStrng()))
+            using (SqlCommand cmd = new SqlCommand("Sp_BuscadorFormatos_Optimizado", conn))
             {
-                TablaBusquedaFormatos itemformatos = new TablaBusquedaFormatos();
-                int idExpedienteActual = Convert.ToInt32(row["ID_EXPEDIENTE"]);
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.CommandTimeout = 60;
+                cmd.Parameters.AddWithValue("@NOMBRE", nom_peticionario);
+                cmd.Parameters.AddWithValue("@AP_PATERNO", ap_peticionario);
+                cmd.Parameters.AddWithValue("@AM_MATERNO", am_peticionario);
+                cmd.Parameters.AddWithValue("@CURP", curp);
+                cmd.Parameters.AddWithValue("@ID_EXPEDIENTE", idqueja);
+                cmd.Parameters.AddWithValue("@VIA_INTERPOSICION", via_interposicion);
+                cmd.Parameters.AddWithValue("@EstatusQueja", estatus_queja);
+                cmd.Parameters.AddWithValue("@FECHA_REG", fecha_reg);
+                cmd.Parameters.AddWithValue("@IDABOGADO", (object)idAbogadoParam ?? DBNull.Value);
 
-                itemformatos.FkExpediente = idExpedienteActual;
-                itemformatos.Nombre_agraviado = (row["NOMBRE_COMPLETO"]).ToString();
-
-                // OBTENER DATOS COMPLEMENTARIOS
-                query = "exec Sp_carga_informacion_Complementaria '" + idExpedienteActual + "'";
-                string query1 = "exec Sp_carga_informacion_Complementaria_peticionario '" + idExpedienteActual + "'";
-                string query2 = "exec Sp_carga_informacion_Complementaria_Autoridad '" + idExpedienteActual + "'";
-                string mensaje = "";
-                itemformatos.informacioncomplementaria = conexionsql.datoscomplementarios(query, ref mensaje, query1, query2);
-
-                // Quejosos y agraviados ligados a esta queja
-                query_petiexp = "exec Sp_GetDataPeticionarioXExp " + "'" + idExpedienteActual + "'";
-                var data_petiexp = GetDatosGeneral(query_petiexp);
-
-                List<DatosEditPeticionario> peticionariolist = new List<DatosEditPeticionario>();
-                List<DatosEditPeticionario> peticionariolistactac = new List<DatosEditPeticionario>();
-
-                foreach (DataRow row_petiexp in data_petiexp.Rows)
+                using (SqlDataAdapter da = new SqlDataAdapter(cmd))
                 {
-                    DatosEditPeticionario peticionario = new DatosEditPeticionario();
-                    peticionario.IdComplementoPeticionario = Convert.ToInt32(row_petiexp["ID_COMPLEMENTO_PETICIONARIO"]);
-                    peticionario.FkRegRecepcion = Convert.ToInt32(row_petiexp["FK_REG_RECEPCION"]);
-
-                    if ((row_petiexp["TIPO_USUARIO"]).ToString() == "Peticionario")
-                    { peticionario.Nombre = "(Q)" + (row_petiexp["NOMBRE"]).ToString(); }
-                    else
-                    { peticionario.Nombre = "(A)" + (row_petiexp["NOMBRE"]).ToString(); }
-
-                    peticionario.ApellidoPat = (row_petiexp["APELLIDO_PAT"]).ToString();
-                    peticionario.ApellidoMat = (row_petiexp["APELLIDO_MAT"]).ToString();
-                    peticionario.TipoUsuario = (row_petiexp["TIPO_USUARIO"]).ToString();
-
-                    query = "exec Sp_GetDataPeticionarioxIdComp " + "'" + peticionario.IdComplementoPeticionario + "'";
-                    var dataPet = GetDatosGeneral(query);
-                    peticionario.lPeticionario = ObtenerlistPeticionario(dataPet);
-                    peticionariolist.Add(peticionario);
+                    da.Fill(ds);
                 }
+            }
 
-                var query_petiexp1 = "exec Sp_GetDataPetiXExpCruceActaC " + "'" + idExpedienteActual + "'";
-                var data_petiexpactac = GetDatosGeneral(query_petiexp1);
+            // 2. Indexamos todo en memoria por ID_EXPEDIENTE (búsqueda instantánea O(1))
+            DataTable dtExp = ds.Tables[0];
+            DataTable dtComp = ds.Tables[1];
+            DataTable dtCompPet = ds.Tables[2];
+            DataTable dtPet = ds.Tables[3];
+            DataTable dtPetActaC = ds.Tables[4];
+            DataTable dtEsc = ds.Tables[5];
+            DataTable dtEscDet = ds.Tables[6];
+            DataTable dtActas = ds.Tables[7];
+            DataTable dtTurnos = ds.Tables[8];
 
-                foreach (DataRow row_petiexp in data_petiexpactac.Rows)
+            var compPorExp = dtComp.AsEnumerable().ToLookup(r => Convert.ToInt32(r["ID_EXPEDIENTE"]));
+            var compPetPorExp = dtCompPet.AsEnumerable().ToLookup(r => Convert.ToInt32(r["ID_EXPEDIENTE"]));
+            var petPorExp = dtPet.AsEnumerable().ToLookup(r => Convert.ToInt32(r["ID_EXPEDIENTE"]));
+            var petActaCPorExp = dtPetActaC.AsEnumerable().ToLookup(r => Convert.ToInt32(r["ID_EXPEDIENTE"]));
+            var escPorExp = dtEsc.AsEnumerable().ToLookup(r => Convert.ToInt32(r["ID_EXPEDIENTE"]));
+            var escDetPorId = dtEscDet.AsEnumerable().ToLookup(r => Convert.ToInt32(r["id"]));
+            var actasPorExp = dtActas.AsEnumerable().ToLookup(r => Convert.ToInt32(r["ID_EXPEDIENTE"]));
+            var turnosPorExp = dtTurnos.AsEnumerable().ToLookup(r => Convert.ToInt32(r["id_expediente"]));
+
+            List<TablaBusquedaFormatos> listformatos = new List<TablaBusquedaFormatos>(dtExp.Rows.Count);
+            DateTime fechaDefault = new DateTime(1900, 1, 1, 22, 0, 0);
+
+            // 3. Armado en memoria (0 consultas SQL dentro del ciclo)
+            foreach (DataRow row in dtExp.Rows)
+            {
+                int idExp = Convert.ToInt32(row["ID_EXPEDIENTE"]);
+                TablaBusquedaFormatos itemformatos = new TablaBusquedaFormatos
                 {
-                    DatosEditPeticionario listaselectmodalactac = new DatosEditPeticionario();
-                    listaselectmodalactac.IdComplementoPeticionario = Convert.ToInt32(row_petiexp["ID_COMPLEMENTO_PETICIONARIO"]);
-                    listaselectmodalactac.FkRegRecepcion = Convert.ToInt32(row_petiexp["FK_REG_RECEPCION"]);
-
-                    if ((row_petiexp["TIPO_USUARIO"]).ToString() == "Peticionario")
-                    { listaselectmodalactac.Nombre = "(Q)" + (row_petiexp["NOMBRE"]).ToString(); }
-                    else
-                    { listaselectmodalactac.Nombre = "(A)" + (row_petiexp["NOMBRE"]).ToString(); }
-
-                    listaselectmodalactac.ApellidoPat = (row_petiexp["APELLIDO_PAT"]).ToString();
-                    listaselectmodalactac.ApellidoMat = (row_petiexp["APELLIDO_MAT"]).ToString();
-                    listaselectmodalactac.TipoUsuario = (row_petiexp["TIPO_USUARIO"]).ToString();
-
-                    query = "exec Sp_GetDataPeticionarioxIdCompACTAC " + "'" + listaselectmodalactac.IdComplementoPeticionario + "'";
-                    var dataPet = GetDatosGeneral(query);
-                    listaselectmodalactac.lPeticionario = ObtenerlistPeticionario(dataPet);
-                    peticionariolistactac.Add(listaselectmodalactac);
-                }
-
-                // Agregar Escrito inicial
-                query_escritosi = "exec Sp_GetDataEscritoixExp " + "'" + idExpedienteActual + "'";
-                var data_escritosi = GetDatosGeneral(query_escritosi);
-                List<TblEscritoi> listEscritoi = new List<TblEscritoi>();
-                foreach (DataRow row_actac in data_escritosi.Rows)
-                {
-                    TblEscritoi escritoiItem = new TblEscritoi();
-                    escritoiItem.IdEscrito = (Convert.ToInt32(row_actac["ID_ESCRITOI"]));
-                    escritoiItem.Nombre_petligadoei = (row_actac["NOMBRE_COMPLETOEI"]).ToString();
-                    escritoiItem.Idcomplementopetei = (row_actac["Fk_IdComplementoPet"]).ToString();
-
-                    query = "exec Sp_Regresa_Escrito_Inicial_Queja_Edición " + Convert.ToInt32(row_actac["ID_ESCRITOI"]);
-                    var dataEscIni = GetDatosGeneral(query);
-                    escritoiItem.lEscritoI = ObtenerlistEscriIni(dataEscIni);
-                    listEscritoi.Add(escritoiItem);
-                }
-
-                //Agregar actas circunstanciadas
-                query_actasc = "exec Sp_GetDataActacxExp " + "'" + idExpedienteActual + "'";
-                var data_actascir = GetDatosGeneral(query_actasc);
-                List<TblActac> listActasc = new List<TblActac>();
-
-                foreach (DataRow row_actac in data_actascir.Rows)
-                {
-                    TblActac actacItem = new TblActac();
-                    actacItem.IdActac = (Convert.ToInt32(row_actac["ID_ACTAC"]));
-                    actacItem.Nombre_petligado = (row_actac["NOMBRE_COMPLETO"]).ToString();
-                    actacItem.status = GetDataActaCircunstanciadaa(actacItem.IdActac);
-                    listActasc.Add(actacItem);
-                }
-
-                // Agregar datos de turno
-                query_turnoexp = "exec Sp_GetDataTurnoExp " + "'" + idExpedienteActual + "'";
-                var data_turnoexp = GetDatosGeneral(query_turnoexp);
-                List<ExpedienteTurnoModificado> listTurnoexp = new List<ExpedienteTurnoModificado>();
-
-                foreach (DataRow row_turnoexp in data_turnoexp.Rows)
-                {
-                    ExpedienteTurnoModificado turnoexpItem = new ExpedienteTurnoModificado();
-                    turnoexpItem.IdExpediente = (row_turnoexp["id_expediente"]).ToString();
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["fechaturnovisitaduria"]).ToString()))
-                    { turnoexpItem.Fechaturnovisitaduria = Convert.ToDateTime(row_turnoexp["fechaturnovisitaduria"]); }
-                    else
-                    { turnoexpItem.Fechaturnovisitaduria = Convert.ToDateTime("1900-01-01 10:00:00 PM"); }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["fechaturnovisitaduriaelectronico"]).ToString()))
-                    { turnoexpItem.Fechaturnovisitaduriaelectronico = Convert.ToDateTime(row_turnoexp["fechaturnovisitaduriaelectronico"]); }
-                    else
-                    { turnoexpItem.Fechaturnovisitaduriaelectronico = Convert.ToDateTime("1900-01-01 10:00:00 PM"); }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["clavevisitaduria"]).ToString()))
-                    { turnoexpItem.Clavevisitaduria = (Convert.ToInt32(row_turnoexp["clavevisitaduria"])); }
-                    else { turnoexpItem.Clavevisitaduria = 0; }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["claveabogadoturnado"]).ToString()))
-                    { turnoexpItem.Claveabogadoturnado = (Convert.ToInt32(row_turnoexp["claveabogadoturnado"])); }
-                    else { turnoexpItem.Claveabogadoturnado = 0; }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["fecharecepfis"]).ToString()))
-                    { turnoexpItem.Fecharecepfis = Convert.ToDateTime(row_turnoexp["fecharecepfis"]); }
-                    else { turnoexpItem.Fecharecepfis = Convert.ToDateTime("1900-01-01 10:00:00 PM"); }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["descripcion"]).ToString()))
-                    { turnoexpItem.Txtvisitaduria = (row_turnoexp["descripcion"]).ToString(); }
-                    else { turnoexpItem.Txtvisitaduria = "No"; }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["fk_memorandum"]).ToString()))
-                    { turnoexpItem.FkMemorandum = (Convert.ToInt32(row_turnoexp["fk_memorandum"])); }
-                    else { turnoexpItem.FkMemorandum = 0; }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["num_fojas"]).ToString()))
-                    { turnoexpItem.NumFojas = (Convert.ToInt32(row_turnoexp["num_fojas"])); }
-                    else { turnoexpItem.NumFojas = 0; }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["observaciones"]).ToString()))
-                    { turnoexpItem.Txtvisitaduria = (row_turnoexp["observaciones"]).ToString(); }
-                    else { turnoexpItem.Txtvisitaduria = "No"; }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["NUM_MEMORANDUM"]).ToString()))
-                    { turnoexpItem.memorandum = (row_turnoexp["NUM_MEMORANDUM"]).ToString(); }
-                    else { turnoexpItem.memorandum = "No"; }
-
-                    if (!string.IsNullOrEmpty((row_turnoexp["FECHA_FIN_DQOT"]).ToString()))
-                    { turnoexpItem.FechaFinDqot = Convert.ToDateTime(row_turnoexp["FECHA_FIN_DQOT"]); }
-                    else { turnoexpItem.FechaFinDqot = Convert.ToDateTime("1900-01-01 10:00:00 PM"); }
-
-                    listTurnoexp.Add(turnoexpItem);
-                }
+                    FkExpediente = idExp,
+                    Nombre_agraviado = row["NOMBRE_COMPLETO"].ToString(),
+                    VIA_INTERPOSICION = row["VIA_INTERPOSICION"].ToString(),
+                    Status_Expediente = row["STATUS_EXP"].ToString()
+                };
 
                 if (!row.IsNull("fecha_registrro"))
-                { itemformatos.FechaRegistro = Convert.ToDateTime(row["fecha_registrro"]); }
+                    itemformatos.FechaRegistro = Convert.ToDateTime(row["fecha_registrro"]);
 
-                itemformatos.VIA_INTERPOSICION = (row["VIA_INTERPOSICIÓN"]).ToString();
-                itemformatos.Status_Expediente = (row["STATUS_EXP"]).ToString();
+                // --- Información Complementaria ---
+                var rowComp = compPorExp[idExp].FirstOrDefault();
+                if (rowComp != null)
+                {
+                    var listaPetComp = compPetPorExp[idExp]
+                        .Select(r => new informacioncomplementariapeticionario())
+                        .ToList();
+
+                    var listaAutComp = new List<informacioncomplementariaautoridad>();
+
+                    itemformatos.informacioncomplementaria = new informacioncomplementaria(
+                        idExp,
+                        rowComp.IsNull("id_abogado_recibe") ? 99 : Convert.ToInt32(rowComp["id_abogado_recibe"]),
+                        rowComp["circuntancias_Hechos"].ToString(),
+                        rowComp.IsNull("fecha_registrro") ? "" : rowComp["fecha_registrro"].ToString(),
+                        rowComp.IsNull("id_sede") ? 99 : Convert.ToInt32(rowComp["id_sede"]),
+                        rowComp.IsNull("lugar_Hechos") ? 0 : Convert.ToInt32(rowComp["lugar_Hechos"]),
+                        listaPetComp,
+                        listaAutComp,
+                        rowComp.IsNull("via_inter") ? 99 : Convert.ToInt32(rowComp["via_inter"]),
+                        rowComp.IsNull("clavevisitaduria") ? 99 : Convert.ToInt32(rowComp["clavevisitaduria"]),
+                        rowComp["observaciones"].ToString(),
+                        0, 0, 0, 0, 0, 0, "", ""
+                    );
+                }
+                else
+                {
+                    itemformatos.informacioncomplementaria = new informacioncomplementaria();
+                }
+
+                // --- Peticionarios ---
+                List<DatosEditPeticionario> peticionariolist = new List<DatosEditPeticionario>();
+                foreach (DataRow rp in petPorExp[idExp])
+                {
+                    var dtSingle = dtPet.Clone();
+                    dtSingle.ImportRow(rp);
+
+                    string tipo = rp["TIPO_USUARIO"].ToString();
+                    peticionariolist.Add(new DatosEditPeticionario
+                    {
+                        IdComplementoPeticionario = Convert.ToInt32(rp["ID_COMPLEMENTO_PETICIONARIO"]),
+                        FkRegRecepcion = Convert.ToInt32(rp["FK_REG_RECEPCION"]),
+                        Nombre = (tipo == "Peticionario" ? "(Q)" : "(A)") + rp["NOMBRE"].ToString(),
+                        ApellidoPat = rp["APELLIDO_PAT"].ToString(),
+                        ApellidoMat = rp["APELLIDO_MAT"].ToString(),
+                        TipoUsuario = tipo,
+                        lPeticionario = ObtenerlistPeticionario(dtSingle)
+                    });
+                }
+
+                // --- Peticionarios Cruce ActaC ---
+                List<DatosEditPeticionario> peticionariolistactac = new List<DatosEditPeticionario>();
+                foreach (DataRow rp in petActaCPorExp[idExp])
+                {
+                    var dtSingle = dtPetActaC.Clone();
+                    dtSingle.ImportRow(rp);
+
+                    string tipo = rp["TIPO_USUARIO"].ToString();
+                    peticionariolistactac.Add(new DatosEditPeticionario
+                    {
+                        IdComplementoPeticionario = Convert.ToInt32(rp["ID_COMPLEMENTO_PETICIONARIO"]),
+                        FkRegRecepcion = Convert.ToInt32(rp["FK_REG_RECEPCION"]),
+                        Nombre = (tipo == "Peticionario" ? "(Q)" : "(A)") + rp["NOMBRE"].ToString(),
+                        ApellidoPat = rp["APELLIDO_PAT"].ToString(),
+                        ApellidoMat = rp["APELLIDO_MAT"].ToString(),
+                        TipoUsuario = tipo,
+                        lPeticionario = ObtenerlistPeticionario(dtSingle)
+                    });
+                }
+
+                // --- Escritos Iniciales ---
+                List<TblEscritoi> listEscritoi = new List<TblEscritoi>();
+                foreach (DataRow re in escPorExp[idExp])
+                {
+                    int idEsc = Convert.ToInt32(re["ID_ESCRITOI"]);
+                    var detalles = escDetPorId[idEsc];
+                    DataTable dtDet = detalles.Any() ? detalles.CopyToDataTable() : dtEscDet.Clone();
+
+                    listEscritoi.Add(new TblEscritoi
+                    {
+                        IdEscrito = idEsc,
+                        Nombre_petligadoei = re["NOMBRE_COMPLETOEI"].ToString(),
+                        Idcomplementopetei = re["Fk_IdComplementoPet"].ToString(),
+                        lEscritoI = ObtenerlistEscriIni(dtDet)
+                    });
+                }
+
+                // --- Actas Circunstanciadas ---
+                List<TblActac> listActasc = new List<TblActac>();
+                foreach (DataRow ra in actasPorExp[idExp])
+                {
+                    listActasc.Add(new TblActac
+                    {
+                        IdActac = Convert.ToInt32(ra["ID_ACTAC"]),
+                        Nombre_petligado = ra["NOMBRE_COMPLETO"].ToString(),
+                        status = "completo"
+                    });
+                }
+
+                // --- Turnos ---
+                List<ExpedienteTurnoModificado> listTurnoexp = new List<ExpedienteTurnoModificado>();
+                foreach (DataRow rt in turnosPorExp[idExp])
+                {
+                    listTurnoexp.Add(new ExpedienteTurnoModificado
+                    {
+                        IdExpediente = rt["id_expediente"].ToString(),
+                        Fechaturnovisitaduria = string.IsNullOrEmpty(rt["fechaturnovisitaduria"].ToString()) ? fechaDefault : Convert.ToDateTime(rt["fechaturnovisitaduria"]),
+                        Fechaturnovisitaduriaelectronico = string.IsNullOrEmpty(rt["fechaturnovisitaduriaelectronico"].ToString()) ? fechaDefault : Convert.ToDateTime(rt["fechaturnovisitaduriaelectronico"]),
+                        Clavevisitaduria = string.IsNullOrEmpty(rt["clavevisitaduria"].ToString()) ? 0 : Convert.ToInt32(rt["clavevisitaduria"]),
+                        Claveabogadoturnado = string.IsNullOrEmpty(rt["claveabogadoturnado"].ToString()) ? 0 : Convert.ToInt32(rt["claveabogadoturnado"]),
+                        Fecharecepfis = string.IsNullOrEmpty(rt["fecharecepfis"].ToString()) ? fechaDefault : Convert.ToDateTime(rt["fecharecepfis"]),
+                        FkMemorandum = string.IsNullOrEmpty(rt["fk_memorandum"].ToString()) ? 0 : Convert.ToInt32(rt["fk_memorandum"]),
+                        NumFojas = string.IsNullOrEmpty(rt["num_fojas"].ToString()) ? 0 : Convert.ToInt32(rt["num_fojas"]),
+                        Txtvisitaduria = string.IsNullOrEmpty(rt["observaciones"].ToString()) ? "No" : rt["observaciones"].ToString(),
+                        memorandum = string.IsNullOrEmpty(rt["NUM_MEMORANDUM"].ToString()) ? "No" : rt["NUM_MEMORANDUM"].ToString(),
+                        FechaFinDqot = string.IsNullOrEmpty(rt["FECHA_FIN_DQOT"].ToString()) ? fechaDefault : Convert.ToDateTime(rt["FECHA_FIN_DQOT"])
+                    });
+                }
 
                 itemformatos.AgravQuej = peticionariolist;
                 itemformatos.ActaCa = listActasc;
@@ -6859,28 +6858,53 @@ namespace SistemaIntegralQuejas.Controllers
             }
         }
 
+        [HttpPost]
         public ActionResult ConcluirExpediente(IFormCollection collection)
         {
             string query = "";
             string mensaje = "";
-            string fechaconclu = "",causaconclu="",actorestconclu="",observaconcluobs="";
+            string fechaconclu = "", causaconclu = "", actorestconclu = "", observaconcluobs = "";
             int idexp = 0;
-            idexp = Convert.ToInt32( collection["idexp"].ToString());
-            int longitudtabla1 = Convert.ToInt32(collection["longitudtabla1"].ToString()); ;
+
+            if (!int.TryParse(collection["idexp"].ToString(), out idexp) || idexp <= 0)
+            {
+                return Json(new { msg = "error", detalle = "ID de expediente inválido." });
+            }
+
+            int longitudtabla1 = 0;
+            int.TryParse(collection["longitudtabla1"].ToString(), out longitudtabla1);
+
+            DateTime hoy = DateTime.Now;
+            string[] formatos = { "yyyy-MM-dd", "dd/MM/yyyy", "yyyy/MM/dd" };
+
             for (int i = 0; i < longitudtabla1; i++)
             {
-                fechaconclu = collection["tablaCausasc[" + i + "][fechacon]"].ToString();
-                causaconclu = collection["tablaCausasc[" + i + "][causacon]"].ToString();
-                actorestconclu = collection["tablaCausasc[" + i + "][actorestitu]"].ToString();
-                observaconcluobs = collection["tablaCausasc[" + i + "][observa]"].ToString();
+                fechaconclu = collection["tablaCausasc[" + i + "][fechacon]"].ToString().Trim();
+                causaconclu = collection["tablaCausasc[" + i + "][causacon]"].ToString().Trim();
+                actorestconclu = collection["tablaCausasc[" + i + "][actorestitu]"].ToString().Trim();
+                observaconcluobs = collection["tablaCausasc[" + i + "][observa]"].ToString().Trim();
 
+                DateTime fechaParseada;
+                if (!DateTime.TryParseExact(
+                    fechaconclu,
+                    formatos,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None,
+                    out fechaParseada))
+                {
+                    return Json(new { msg = "error", detalle = "Formato de fecha inválido." });
+                }
+
+                if (fechaParseada.Year != hoy.Year || fechaParseada.Month != hoy.Month)
+                {
+                    return Json(new { msg = "error", detalle = "Solo se permiten fechas del mes y año en curso." });
+                }
 
                 query = "exec Sp_insertCausasC '" + fechaconclu + "','" + causaconclu + "','" + actorestconclu + "','" + observaconcluobs + "'," + idexp;
                 mensaje = ejecutaInsertUpdate(query);
             }
 
-            return Json(new{ msg=mensaje});
-
+            return Json(new { msg = mensaje });
         }
         //Llenar selects para crear formulario
         public ActionResult Llenarselects_tevi()

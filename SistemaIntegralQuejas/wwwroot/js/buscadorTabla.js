@@ -3628,7 +3628,7 @@ function EstatusFormatos(full) {
             if (full.agravQuej[i].lPeticionario.length > 0) {
                 for (let e = 0; e < full.agravQuej[i].lPeticionario.length; e++) {
                     const pet = full.agravQuej[i].lPeticionario[e];
-                    console.log("=== Validando peticionario ===", pet);
+                    //console.log("=== Validando peticionario ===", pet);
 
                     const camposTextoOk =
                         esValido(pet.docIdentificatorio, "texto") &&
@@ -3672,7 +3672,7 @@ function EstatusFormatos(full) {
             }
         }
 
-        console.log("Total peticionarios:", totalPeticionarios, "Cont válidos:", Cont);
+        //console.log("Total peticionarios:", totalPeticionarios, "Cont válidos:", Cont);
 
         if (Cont === totalPeticionarios) {
             contador++;
@@ -3703,7 +3703,7 @@ function EstatusFormatos(full) {
                     ) {
                         Cont++;
                     } else {
-                        console.log("Escrito incompleto en ID:", idEscrito, escrito);
+                        //console.log("Escrito incompleto en ID:", idEscrito, escrito);
                     }
                 }
             }
@@ -3761,9 +3761,9 @@ function EstatusFormatos(full) {
             break;
     }
     // Al final de la función, antes del return
-    console.log("=== Resumen expediente:", full.fkExpediente, "===");
-    console.log("Via de interposición:", viaInterpo);
-    console.log("Contador final:", contador);
+    //console.log("=== Resumen expediente:", full.fkExpediente, "===");
+    //console.log("Via de interposición:", viaInterpo);
+    //console.log("Contador final:", contador);
 
     return estatus;
 }
