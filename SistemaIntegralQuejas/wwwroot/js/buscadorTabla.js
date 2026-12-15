@@ -3376,13 +3376,17 @@ function mostrarResTblFormatos(response) {
 
                     // 🔴 BOTÓN AGREGAR (solo si se puede editar)
                     if (!soloLectura) {
+                        const listaPeticionarios = (full.agravQuejactac && full.agravQuejactac.length > 0)
+                            ? full.agravQuejactac
+                            : (full.agravQuej || []);
+
                         iconaddActac = `
-            <button type="button" title="Agregar Acta Circunstanciada"
-            onclick='AddActac("${full.fkExpediente}", "${idEscrito}", \`${JSON.stringify(full.agravQuejactac || []).replace(/`/g, "\\`")}\`)'
-            class="btn btn-link margin-iconbf">
-            <img src="../icons/personalizados/add-file.png" height="40"/>
-            </button><br>`;
-                    }
+                    <button type="button" title="Agregar Acta Circunstanciada"
+                    onclick='AddActac("${full.fkExpediente}", "${idEscrito}", \`${JSON.stringify(listaPeticionarios).replace(/`/g, "\\`")}\`)'
+                    class="btn btn-link margin-iconbf">
+                    <img src="../icons/personalizados/add-file.png" height="40"/>
+                    </button><br>`;
+                                }
 
                     // 🔴 ACTAS EXISTENTES
                     if (full.actaCa.length > 0) {
@@ -3998,30 +4002,49 @@ function btnUpdatememo(element) {
 
 
 function ventana_acpeta_visitaduria(mensaje, idexpediente, peticionarios) {
+/*    console.log("Datos recibidos en peticionarios:", peticionarios);*/
+
+    // Si viene como string JSON, lo convertimos a objeto
+    if (typeof peticionarios === 'string') {
+        try {
+            peticionarios = JSON.parse(peticionarios);
+        } catch (e) {
+            console.error("Error al parsear peticionarios:", e);
+            peticionarios = [];
+        }
+    }
+
+    // Validación temprana si no hay datos
+    if (!Array.isArray(peticionarios) || peticionarios.length === 0) {
+        Swal.fire('Sin datos', 'No se encontraron peticionarios disponibles para este expediente.', 'warning');
+        return Promise.resolve({ isConfirmed: false });
+    }
 
     let options = {};
 
-    $.map(peticionarios, function (o) {
-        options[
-            idexpediente + "/" + o.fkRegRecepcion + "/" + o.idComplementoPeticionario + "/" +
-            o.nombre + ' ' + o.apellidoPat.replace("No Proporcionado", '') + ' ' + o.apellidoMat.replace("No Proporcionado", '')
-        ] =
-            o.nombre + ' ' + o.apellidoPat.replace("No Proporcionado", '') + ' ' + o.apellidoMat.replace("No Proporcionado", '');
+    peticionarios.forEach(function (o) {
+        const nombre = o.nombre || '';
+        const pat = (o.apellidoPat || '').replace("No Proporcionado", '').trim();
+        const mat = (o.apellidoMat || '').replace("No Proporcionado", '').trim();
+        const nombreCompleto = `${nombre} ${pat} ${mat}`.replace(/\s+/g, ' ').trim();
+
+        const clave = `${idexpediente}/${o.fkRegRecepcion}/${o.idComplementoPeticionario}/${nombreCompleto}`;
+        options[clave] = nombreCompleto;
     });
 
     return Swal.fire({
         title: mensaje,
         input: 'select',
         inputOptions: options,
+        inputPlaceholder: 'Selecciona un peticionario',
         showCancelButton: true,
         confirmButtonText: 'Aceptar',
         cancelButtonText: 'Cancelar',
         allowOutsideClick: false,
-
         didOpen: () => {
             const select = document.getElementById('swal2-select');
             if (select) {
-                select.style.setProperty('display', 'block', 'important'); // 🔥 mata el flex
+                select.style.setProperty('display', 'block', 'important');
             }
         },
         inputValidator: function (value) {
